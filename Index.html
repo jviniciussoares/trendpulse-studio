@@ -1,0 +1,1851 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="theme-color" content="#090D16">
+    <title>TrendPulse Studio | Radar Diário & Vídeo IA (10s+)</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Tipografia Inter & Plus Jakarta Sans -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Ícones Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Chart.js para Curvas de Tendência -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        void: '#090D16',
+                        panel: '#111827',
+                        violetPulse: '#8B5CF6',
+                        cyanNeon: '#06B6D4',
+                        emeraldTrend: '#10B981',
+                    }
+                }
+            }
+        };
+    </script>
+
+    <style>
+        :root {
+            color-scheme: dark;
+        }
+
+        body {
+            background-color: #090D16;
+            color: #F8FAFC;
+            font-family: 'Inter', sans-serif;
+            -webkit-tap-highlight-color: transparent;
+            overflow-x: hidden;
+        }
+
+        /* Fundo sutil em grade e luz ambiente */
+        .ambient-bg {
+            background-image:
+                radial-gradient(circle at 12% 8%, rgba(139, 92, 246, 0.16), transparent 40%),
+                radial-gradient(circle at 88% 14%, rgba(6, 182, 212, 0.14), transparent 38%),
+                linear-gradient(to right, rgba(255, 255, 255, 0.025) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+        }
+
+        /* Vidro fosco sofisticado */
+        .glass-surface {
+            background: rgba(17, 24, 39, 0.72);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .glass-card {
+            background: linear-gradient(160deg, rgba(30, 41, 59, 0.56) 0%, rgba(15, 23, 42, 0.88) 100%);
+            backdrop-filter: blur(14px);
+            -webkit-backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .glass-card:active {
+            transform: scale(0.99);
+        }
+
+        @media (hover: hover) {
+            .glass-card:hover {
+                transform: translateY(-3px);
+                border-color: rgba(139, 92, 246, 0.45);
+                box-shadow: 0 14px 32px -12px rgba(139, 92, 246, 0.25);
+            }
+        }
+
+        .btn-glow {
+            box-shadow: 0 8px 24px -6px rgba(139, 92, 246, 0.55), 0 4px 12px -4px rgba(6, 182, 212, 0.35);
+        }
+
+        /* Esconder barra de rolagem horizontal em chips mobile mantendo toque fluido */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Indicador pulsante ao vivo */
+        .pulse-dot::after {
+            content: '';
+            position: absolute;
+            inset: -3px;
+            border-radius: 9999px;
+            background: rgba(16, 185, 129, 0.45);
+            animation: pulseWave 2s infinite;
+        }
+
+        @keyframes pulseWave {
+            0% { transform: scale(0.75); opacity: 0.9; }
+            75% { transform: scale(1.75); opacity: 0; }
+            100% { transform: scale(1.75); opacity: 0; }
+        }
+    </style>
+</head>
+<body class="ambient-bg min-h-screen flex flex-col pb-24 md:pb-10">
+
+    <!-- Container de Notificações (Toast) -->
+    <div id="toast-root" class="fixed top-20 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2.5 pointer-events-none"></div>
+
+    <!-- Modal de Configuração da Gemini API Key -->
+    <div id="api-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+        <div class="glass-surface w-full max-w-md rounded-2xl p-5 sm:p-6 border border-white/15 shadow-2xl space-y-4">
+            <div class="flex items-start justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-xl bg-violetPulse/20 border border-violetPulse/40 flex items-center justify-center text-violetPulse">
+                        <i data-lucide="key-round" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-display font-bold text-base text-white">Chave da Gemini API</h3>
+                        <p class="text-xs text-gray-400">Salva localmente no navegador (localStorage)</p>
+                    </div>
+                </div>
+                <button onclick="closeApiModal()" class="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-white/10 transition-colors" aria-label="Fechar modal">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <p class="text-xs text-gray-300 leading-relaxed">
+                Configure sua chave da API Gemini para gerar atualizações diárias de tendências e roteiros de vídeo exclusivos. Se deixar em branco, o app usa automaticamente o <span class="text-cyanNeon font-semibold">Modo Inteligente de Demonstração</span> com dados realistas.
+            </p>
+
+            <div>
+                <label for="gemini-api-input" class="block text-xs font-semibold text-gray-300 mb-1.5">API Key do Google Gemini</label>
+                <div class="relative">
+                    <input type="password" id="gemini-api-input" placeholder="AIzaSy..." class="w-full bg-gray-950/90 border border-white/15 rounded-xl px-3.5 py-3 pr-11 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-violetPulse">
+                    <button type="button" onclick="toggleKeyVisibility()" class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-gray-400 hover:text-white" title="Mostrar/ocultar chave">
+                        <i id="eye-icon" data-lucide="eye" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <p id="api-status-hint" class="text-[11px] mt-1.5 text-gray-400"></p>
+            </div>
+
+            <div class="flex items-center justify-between gap-2.5 pt-2">
+                <button type="button" onclick="clearGeminiApiKey()" class="px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-rose-500/20 border border-white/10 hover:border-rose-500/40 text-xs font-semibold text-gray-300 hover:text-rose-200 transition-all">
+                    Usar Modo Demo
+                </button>
+                <button type="button" onclick="saveGeminiApiKey()" class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-violetPulse to-cyanNeon text-white text-xs font-bold shadow-lg btn-glow transition-all active:scale-95">
+                    Salvar Chave
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cabeçalho Fixo Mobile-First -->
+    <header class="sticky top-0 z-30 glass-surface border-b border-white/10">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <!-- Identidade do App -->
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violetPulse via-indigo-500 to-cyanNeon flex items-center justify-center shrink-0 shadow-md">
+                    <i data-lucide="activity" class="w-5 h-5 text-white"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                        <span class="font-display font-extrabold text-base sm:text-lg tracking-tight text-white truncate">TrendPulse</span>
+                        <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-md bg-cyanNeon/15 text-cyanNeon border border-cyanNeon/30">Studio</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 text-[11px] text-gray-400 truncate">
+                        <span class="relative w-2 h-2 rounded-full bg-emeraldTrend pulse-dot shrink-0"></span>
+                        <span id="header-sync-text" class="truncate">Hoje • Radar Ativo</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Navegação Desktop (Abas Superiores) -->
+            <nav class="hidden md:flex items-center bg-gray-950/80 p-1 rounded-xl border border-white/10">
+                <button id="desk-tab-radar" onclick="switchTab('radar')" class="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold bg-gradient-to-r from-violetPulse to-indigo-600 text-white shadow transition-all">
+                    <i data-lucide="flame" class="w-4 h-4"></i>
+                    <span>Radar Diário de Tendências</span>
+                </button>
+                <button id="desk-tab-studio" onclick="switchTab('studio')" class="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold text-gray-400 hover:text-white transition-all">
+                    <i data-lucide="clapperboard" class="w-4 h-4"></i>
+                    <span>Estúdio de Vídeo IA (10s+)</span>
+                </button>
+            </nav>
+
+            <!-- Botão de Configuração da API Key -->
+            <button onclick="openApiModal()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-gray-200 transition-all active:scale-95 shrink-0" title="Configurar Gemini API Key">
+                <i data-lucide="settings-2" class="w-4 h-4 text-cyanNeon"></i>
+                <span id="api-badge-label" class="hidden sm:inline">IA Demo</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Navegação Inferior Fixa para Celular (Thumb-Friendly) -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 glass-surface border-t border-white/10 px-3 py-2">
+        <div class="grid grid-cols-2 gap-2 max-w-md mx-auto">
+            <button id="mob-tab-radar" onclick="switchTab('radar')" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-violetPulse to-indigo-600 text-white shadow transition-all">
+                <i data-lucide="trending-up" class="w-4 h-4"></i>
+                <span>Radar & Promessas</span>
+            </button>
+            <button id="mob-tab-studio" onclick="switchTab('studio')" class="flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold text-gray-400 hover:text-white transition-all">
+                <i data-lucide="video" class="w-4 h-4"></i>
+                <span>Vídeo IA (10s+)</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- Conteúdo Principal -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5 space-y-6">
+
+        <!-- =================================================================== -->
+        <!-- ABA 1: RADAR DIÁRIO DE TENDÊNCIAS & PROMESSAS                       -->
+        <!-- =================================================================== -->
+        <section id="view-radar" class="space-y-5">
+
+            <!-- Faixa de Ação Diária & Atualização IA -->
+            <div class="glass-surface rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-cyanNeon mb-1">
+                        <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                        <span>Medição Diária de Demanda & Promessas</span>
+                    </div>
+                    <h1 class="font-display font-extrabold text-xl sm:text-2xl text-white">
+                        Produtos Mais Procurados Hoje
+                    </h1>
+                    <p class="text-xs sm:text-sm text-gray-400 mt-0.5">
+                        Acompanhe picos diários de procura, promessas de mais vendidos e nível de saturação antes de anunciar.
+                    </p>
+                </div>
+
+                <button id="btn-refresh-trends" onclick="updateTrendsWithAI()" class="w-full sm:w-auto py-3 px-4 rounded-xl bg-gradient-to-r from-violetPulse to-cyanNeon text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 btn-glow transition-all active:scale-95 shrink-0">
+                    <i id="refresh-trends-icon" data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    <span>Atualizar Tendências IA</span>
+                </button>
+            </div>
+
+            <!-- Cards de Métricas Diárias -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                <div class="glass-card rounded-2xl p-4">
+                    <div class="flex items-center justify-between text-gray-400 text-xs mb-2">
+                        <span>Procura Hoje</span>
+                        <i data-lucide="search" class="w-4 h-4 text-cyanNeon"></i>
+                    </div>
+                    <p id="stat-daily-searches" class="font-display font-extrabold text-xl sm:text-2xl text-white">248,6k</p>
+                    <p class="text-[11px] text-emeraldTrend font-semibold mt-1">+28,4% vs. ontem</p>
+                </div>
+
+                <div class="glass-card rounded-2xl p-4">
+                    <div class="flex items-center justify-between text-gray-400 text-xs mb-2">
+                        <span>Maior Salto (24h)</span>
+                        <i data-lucide="flame" class="w-4 h-4 text-violetPulse"></i>
+                    </div>
+                    <p id="stat-top-jump" class="font-display font-extrabold text-xl sm:text-2xl text-violetPulse">+410%</p>
+                    <p id="stat-top-item" class="text-[11px] text-gray-300 truncate mt-1">Projetor Galáxia Mini</p>
+                </div>
+
+                <div class="glass-card rounded-2xl p-4">
+                    <div class="flex items-center justify-between text-gray-400 text-xs mb-2">
+                        <span>Promessa Líder</span>
+                        <i data-lucide="award" class="w-4 h-4 text-emeraldTrend"></i>
+                    </div>
+                    <p id="stat-best-promise" class="font-display font-extrabold text-xl sm:text-2xl text-white">96/100</p>
+                    <p class="text-[11px] text-gray-400 mt-1">Alta conversão em vídeo</p>
+                </div>
+
+                <div class="glass-card rounded-2xl p-4">
+                    <div class="flex items-center justify-between text-gray-400 text-xs mb-2">
+                        <span>Janela de Ouro</span>
+                        <i data-lucide="gauge" class="w-4 h-4 text-cyanNeon"></i>
+                    </div>
+                    <p id="stat-low-sat" class="font-display font-extrabold text-xl sm:text-2xl text-cyanNeon">Baixa Sat.</p>
+                    <p class="text-[11px] text-gray-400 mt-1">Ótimo momento de entrada</p>
+                </div>
+            </div>
+
+            <!-- Gráfico Interativo de Tendência Diária -->
+            <div class="glass-surface rounded-2xl p-4 sm:p-5 space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div>
+                        <h2 class="font-display font-bold text-base sm:text-lg text-white flex items-center gap-2">
+                            <i data-lucide="line-chart" class="w-4 h-4 text-cyanNeon"></i>
+                            <span>Curva de Procura Diária & Projeção</span>
+                        </h2>
+                        <p class="text-xs text-gray-400">Histórico dos últimos 7 dias e projeção de procura para os próximos 5 dias.</p>
+                    </div>
+                    <select id="chart-product-select" onchange="updateTrendChart()" class="bg-gray-950/90 border border-white/15 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-cyanNeon max-w-full sm:max-w-xs">
+                        <!-- Preenchido via JS -->
+                    </select>
+                </div>
+
+                <div class="h-56 sm:h-64 w-full relative">
+                    <canvas id="radarTrendChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Barra de Busca Rápida, Filtros de Categoria e Ordenação -->
+            <div class="glass-surface rounded-2xl p-4 space-y-3.5">
+                <div class="flex flex-col sm:flex-row gap-3">
+                    <!-- Busca Rápida -->
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+                        <input type="search" id="search-input" oninput="renderProductsList()" placeholder="Buscar produto, promessa ou categoria..." class="w-full bg-gray-950/85 border border-white/15 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-violetPulse">
+                    </div>
+
+                    <!-- Ordenação -->
+                    <div class="flex items-center gap-2 sm:w-60 shrink-0">
+                        <i data-lucide="arrow-up-down" class="w-4 h-4 text-cyanNeon shrink-0"></i>
+                        <select id="sort-select" onchange="renderProductsList()" class="w-full bg-gray-950/85 border border-white/15 rounded-xl px-3 py-2.5 text-xs font-semibold text-white focus:outline-none focus:border-violetPulse">
+                            <option value="searches">Ordenar: Buscas Diárias</option>
+                            <option value="potential">Ordenar: Potencial de Venda</option>
+                            <option value="margin">Ordenar: Maior Margem (%)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Chips de Categoria (Rolagem Horizontal Suave no Celular) -->
+                <div id="category-chips" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                    <!-- Preenchido via JS -->
+                </div>
+            </div>
+
+            <!-- Grade de Produtos em Tendência -->
+            <div id="products-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <!-- Cards gerados via JS -->
+            </div>
+
+            <!-- Estado Vazio caso filtro não encontre nada -->
+            <div id="empty-products-state" class="hidden glass-surface rounded-2xl p-8 text-center space-y-2">
+                <i data-lucide="package-search" class="w-8 h-8 text-gray-500 mx-auto"></i>
+                <p class="text-sm font-bold text-white">Nenhum produto encontrado com esse filtro</p>
+                <p class="text-xs text-gray-400">Tente limpar a busca ou selecionar a categoria "Todos".</p>
+                <button onclick="resetFilters()" class="mt-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-semibold text-white transition-all">
+                    Limpar Filtros
+                </button>
+            </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- ABA 2: ESTÚDIO DE VÍDEO IA (10s+)                                   -->
+        <!-- =================================================================== -->
+        <section id="view-studio" class="hidden space-y-5">
+
+            <!-- Cabeçalho do Estúdio -->
+            <div class="glass-surface rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-violetPulse mb-1">
+                        <i data-lucide="clapperboard" class="w-3.5 h-3.5"></i>
+                        <span>Estúdio de Vídeo Curto • Mínimo 10 Segundos</span>
+                    </div>
+                    <h2 class="font-display font-extrabold text-xl sm:text-2xl text-white">
+                        Criador de Roteiro & Prévia Animada IA
+                    </h2>
+                    <p class="text-xs sm:text-sm text-gray-400 mt-0.5">
+                        Gera roteiro por blocos de tempo, prompts de cena e prévia animada interativa de 10s a 30s direto no navegador.
+                    </p>
+                </div>
+
+                <button onclick="switchTab('radar')" class="self-start sm:self-center flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-cyanNeon transition-all">
+                    <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                    <span>Escolher Outro Produto</span>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+                <!-- Coluna de Controles do Vídeo (5 colunas no desktop) -->
+                <div class="lg:col-span-5 glass-surface rounded-2xl p-4 sm:p-5 space-y-4">
+                    <div class="flex items-center justify-between border-b border-white/10 pb-3">
+                        <span class="font-display font-bold text-sm sm:text-base text-white">Parâmetros do Vídeo</span>
+                        <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emeraldTrend/15 text-emeraldTrend border border-emeraldTrend/30">Mín. 10s</span>
+                    </div>
+
+                    <!-- Produto Selecionado -->
+                    <div>
+                        <label for="studio-product-select" class="block text-xs font-semibold text-gray-300 mb-1.5">Produto do Radar</label>
+                        <select id="studio-product-select" onchange="onStudioProductChange()" class="w-full bg-gray-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-violetPulse">
+                            <!-- Preenchido via JS -->
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="studio-title-input" class="block text-xs font-semibold text-gray-300 mb-1.5">Nome / Chamada do Produto</label>
+                        <input type="text" id="studio-title-input" placeholder="Ex: Mini Projetor Galáxia 360°" class="w-full bg-gray-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-violetPulse">
+                    </div>
+
+                    <div>
+                        <label for="studio-promise-input" class="block text-xs font-semibold text-gray-300 mb-1.5">Promessa Principal de Venda</label>
+                        <input type="text" id="studio-promise-input" placeholder="Ex: Transforme qualquer quarto em céu estrelado em segundos" class="w-full bg-gray-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-violetPulse">
+                    </div>
+
+                    <!-- Duração Mínima 10s -->
+                    <div>
+                        <div class="flex items-center justify-between mb-1.5">
+                            <span class="text-xs font-semibold text-gray-300">Duração do Vídeo</span>
+                            <span id="duration-helper" class="text-[11px] text-cyanNeon font-semibold">10 segundos</span>
+                        </div>
+                        <div class="grid grid-cols-4 gap-2">
+                            <button type="button" data-dur="10" onclick="setVideoDuration(10)" class="dur-btn py-2.5 rounded-xl text-xs font-bold border border-violetPulse bg-violetPulse/25 text-white transition-all active:scale-95">10s</button>
+                            <button type="button" data-dur="15" onclick="setVideoDuration(15)" class="dur-btn py-2.5 rounded-xl text-xs font-bold border border-white/10 bg-gray-950/70 text-gray-400 hover:text-white transition-all active:scale-95">15s</button>
+                            <button type="button" data-dur="20" onclick="setVideoDuration(20)" class="dur-btn py-2.5 rounded-xl text-xs font-bold border border-white/10 bg-gray-950/70 text-gray-400 hover:text-white transition-all active:scale-95">20s</button>
+                            <button type="button" data-dur="30" onclick="setVideoDuration(30)" class="dur-btn py-2.5 rounded-xl text-xs font-bold border border-white/10 bg-gray-950/70 text-gray-400 hover:text-white transition-all active:scale-95">30s</button>
+                        </div>
+                    </div>
+
+                    <!-- Formato da Tela -->
+                    <div>
+                        <span class="block text-xs font-semibold text-gray-300 mb-1.5">Formato de Tela</span>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" data-fmt="9:16" onclick="setVideoFormat('9:16')" class="fmt-btn py-2.5 px-2 rounded-xl text-xs font-bold border border-cyanNeon bg-cyanNeon/20 text-white flex flex-col items-center gap-1 transition-all active:scale-95">
+                                <span>9:16</span>
+                                <span class="text-[10px] font-medium text-cyan-200">Vertical</span>
+                            </button>
+                            <button type="button" data-fmt="1:1" onclick="setVideoFormat('1:1')" class="fmt-btn py-2.5 px-2 rounded-xl text-xs font-bold border border-white/10 bg-gray-950/70 text-gray-400 hover:text-white flex flex-col items-center gap-1 transition-all active:scale-95">
+                                <span>1:1</span>
+                                <span class="text-[10px] font-medium text-gray-400">Quadrado</span>
+                            </button>
+                            <button type="button" data-fmt="16:9" onclick="setVideoFormat('16:9')" class="fmt-btn py-2.5 px-2 rounded-xl text-xs font-bold border border-white/10 bg-gray-950/70 text-gray-400 hover:text-white flex flex-col items-center gap-1 transition-all active:scale-95">
+                                <span>16:9</span>
+                                <span class="text-[10px] font-medium text-gray-400">Horizontal</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Gatilho de Compra & Tom da Narração -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label for="trigger-select" class="block text-xs font-semibold text-gray-300 mb-1.5">Gatilho de Compra</label>
+                            <select id="trigger-select" class="w-full bg-gray-950/90 border border-white/15 rounded-xl px-3 py-2.5 text-xs font-medium text-white focus:outline-none focus:border-violetPulse">
+                                <option value="Escassez & Oferta Relâmpago">Escassez & Oferta Relâmpago</option>
+                                <option value="Prova Visual Imediata">Prova Visual Imediata</option>
+                                <option value="Economia & Custo-Benefício">Economia & Custo-Benefício</option>
+                                <option value="Desejo & Estilo de Vida">Desejo & Estilo de Vida</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label for="voice-tone-select" class="block text-xs font-semibold text-gray-300 mb-1.5">Tom da Narração</label>
+                            <select id="voice-tone-select" class="w-full bg-gray-950/90 border border-white/15 rounded-xl px-3 py-2.5 text-xs font-medium text-white focus:outline-none focus:border-violetPulse">
+                                <option value="Enérgico e Viral">Enérgico e Viral</option>
+                                <option value="Confiante e Direto">Confiante e Direto</option>
+                                <option value="Curioso e envolvente">Curioso e Envolvente</option>
+                                <option value="Sofisticado e calmo">Sofisticado e Calmo</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Botão Gerar Vídeo & Roteiro com IA -->
+                    <button id="btn-generate-script" onclick="generateVideoPlanWithAI()" class="w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-violetPulse via-indigo-600 to-cyanNeon text-white font-display font-bold text-sm flex items-center justify-center gap-2 btn-glow transition-all active:scale-95">
+                        <i id="gen-script-icon" data-lucide="wand-2" class="w-4 h-4"></i>
+                        <span>Gerar Roteiro & Prévia IA</span>
+                    </button>
+                </div>
+
+                <!-- Coluna de Prévia Animada + Roteiro & Prompts (7 colunas no desktop) -->
+                <div class="lg:col-span-7 space-y-5">
+
+                    <!-- Player de Prévia Animada Interativa -->
+                    <div class="glass-surface rounded-2xl p-4 sm:p-5 space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full bg-cyanNeon animate-pulse"></span>
+                                <h3 class="font-display font-bold text-sm sm:text-base text-white">Prévia Animada Interativa</h3>
+                            </div>
+                            <span id="preview-meta-pill" class="text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg bg-white/10 text-cyanNeon">
+                                9:16 • 10s
+                            </span>
+                        </div>
+
+                        <!-- Palco do Canvas -->
+                        <div class="bg-gray-950/95 rounded-2xl border border-white/10 p-4 flex flex-col items-center justify-center relative overflow-hidden">
+                            <div id="preview-frame" class="w-full max-w-[260px] aspect-[9/16] rounded-xl overflow-hidden border border-white/15 shadow-2xl relative transition-all duration-300">
+                                <canvas id="motionCanvas" class="w-full h-full block"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Barra de Progresso e Controles de Reprodução -->
+                        <div class="space-y-2.5">
+                            <div id="scrubber-track" onclick="scrubVideo(event)" class="w-full h-2.5 bg-gray-800 rounded-full overflow-hidden cursor-pointer relative">
+                                <div id="scrubber-fill" class="h-full bg-gradient-to-r from-violetPulse to-cyanNeon w-0 transition-all duration-75"></div>
+                            </div>
+
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="flex items-center gap-2">
+                                    <button type="button" onclick="togglePlay()" class="w-10 h-10 rounded-xl bg-violetPulse hover:bg-violetPulse/90 text-white flex items-center justify-center transition-all active:scale-95" aria-label="Play ou Pause">
+                                        <i id="play-icon" data-lucide="pause" class="w-4 h-4"></i>
+                                    </button>
+                                    <button type="button" onclick="restartPreview()" class="w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 flex items-center justify-center transition-all active:scale-95" aria-label="Reiniciar prévia">
+                                        <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                                    </button>
+                                    <span id="time-readout" class="text-xs font-mono font-bold text-gray-200 ml-1">00:00 / 00:10</span>
+                                </div>
+                                <span id="active-scene-badge" class="text-[11px] font-bold text-cyanNeon truncate max-w-[140px] sm:max-w-none">Cena 1: Gancho</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Roteiro por Blocos de Tempo, Prompts Visuais e Legenda -->
+                    <div class="glass-surface rounded-2xl p-4 sm:p-5 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                            <h3 class="font-display font-bold text-sm sm:text-base text-white flex items-center gap-2">
+                                <i data-lucide="file-text" class="w-4 h-4 text-emeraldTrend"></i>
+                                <span>Roteiro, Prompts de Cena & Legenda</span>
+                            </h3>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="copyAllScriptAndPrompts()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-violetPulse/20 hover:bg-violetPulse/30 border border-violetPulse/40 text-xs font-bold text-violet-200 transition-all active:scale-95">
+                                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                    <span>Copiar</span>
+                                </button>
+                                <button type="button" onclick="downloadScriptAndPrompts()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emeraldTrend/15 hover:bg-emeraldTrend/25 border border-emeraldTrend/35 text-xs font-bold text-emerald-300 transition-all active:scale-95">
+                                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                                    <span>Baixar .TXT</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Blocos de Tempo -->
+                        <div id="blocks-container" class="space-y-3">
+                            <!-- Gerado via JS -->
+                        </div>
+
+                        <!-- Legenda e Hashtags -->
+                        <div class="rounded-xl bg-gray-950/85 border border-white/10 p-3.5 space-y-1.5">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-cyanNeon block">Legenda & Hashtags Prontas</span>
+                            <p id="caption-output" class="text-xs text-gray-200 leading-relaxed"></p>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        // =====================================================================
+        // ESTADO CENTRAL & CONFIGURAÇÕES
+        // =====================================================================
+        const STORAGE_KEY_API = "trendpulse_gemini_api_key_v1";
+        const MIN_VIDEO_SECONDS = 10;
+
+        const CATEGORIES = [
+            "Todos",
+            "Casa e Decoração",
+            "Moda e Beleza",
+            "Infantil e Presentes",
+            "Achadinhos",
+            "Eletrônicos"
+        ];
+
+        let activeCategory = "Todos";
+        let selectedProductId = 1;
+        let radarChart = null;
+
+        let videoSettings = {
+            duration: 10,
+            format: "9:16"
+        };
+
+        // Base inicial realista de produtos em alta no Brasil
+        let trendProducts = [
+            {
+                id: 1,
+                name: "Projetor Galáxia Astronauta 360°",
+                category: "Eletrônicos",
+                dailySearches: 54200,
+                growth24h: 410,
+                demandIndex: 97,
+                promiseScore: 96,
+                marginPct: 63,
+                saturation: "Baixa",
+                promiseText: "Transforma qualquer quarto em céu estrelado com controle e timer — ótimo apelo visual para vídeos curtos.",
+                accent: "#8B5CF6",
+                history7d: [11000, 14800, 19500, 26400, 34900, 44100, 54200],
+                forecast5d: [61500, 69200, 77800, 86400, 95000]
+            },
+            {
+                id: 2,
+                name: "Kit Prateleiras Flutuantes MDF Premium",
+                category: "Casa e Decoração",
+                dailySearches: 38900,
+                growth24h: 225,
+                demandIndex: 89,
+                promiseScore: 91,
+                marginPct: 71,
+                saturation: "Moderada",
+                promiseText: "Organiza e decora paredes vazias em minutos sem furadeira aparente, com forte apelo de antes e depois.",
+                accent: "#06B6D4",
+                history7d: [12000, 14200, 17900, 22400, 27800, 33500, 38900],
+                forecast5d: [42600, 46800, 51200, 55900, 60500]
+            },
+            {
+                id: 3,
+                name: "Kit Modelador & Cabine Gel Unhas UV",
+                category: "Moda e Beleza",
+                dailySearches: 49600,
+                growth24h: 340,
+                demandIndex: 95,
+                promiseScore: 94,
+                marginPct: 66,
+                saturation: "Moderada",
+                promiseText: "Acabamento de salão em casa com secagem rápida e alta taxa de recompra de géis e acessórios.",
+                accent: "#EC4899",
+                history7d: [11400, 15100, 19800, 25700, 32800, 41000, 49600],
+                forecast5d: [55400, 61800, 68400, 75100, 82000]
+            },
+            {
+                id: 4,
+                name: "Pijama Infantil Estampa Brilha no Escuro",
+                category: "Infantil e Presentes",
+                dailySearches: 34700,
+                growth24h: 390,
+                demandIndex: 92,
+                promiseScore: 93,
+                marginPct: 59,
+                saturation: "Baixa",
+                promiseText: "Reação imediata das crianças ao apagar a luz facilita retenção nos 3 primeiros segundos do vídeo.",
+                accent: "#10B981",
+                history7d: [7100, 9600, 13400, 18200, 23600, 29100, 34700],
+                forecast5d: [39800, 45200, 51000, 57100, 63400]
+            },
+            {
+                id: 5,
+                name: "Mini Seladora Térmica Portátil USB-C",
+                category: "Achadinhos",
+                dailySearches: 58300,
+                growth24h: 315,
+                demandIndex: 96,
+                promiseScore: 92,
+                marginPct: 68,
+                saturation: "Moderada",
+                promiseText: "Mantém lanches e mantimentos crocantes em 2 segundos; ticket acessível acelera compras por impulso.",
+                accent: "#38BDF8",
+                history7d: [14000, 18400, 24100, 31200, 39500, 48900, 58300],
+                forecast5d: [64100, 70200, 76500, 83000, 89800]
+            },
+            {
+                id: 6,
+                name: "Luminária Arandela LED Sem Fio Magnética",
+                category: "Casa e Decoração",
+                dailySearches: 31400,
+                growth24h: 260,
+                demandIndex: 88,
+                promiseScore: 89,
+                marginPct: 64,
+                saturation: "Baixa",
+                promiseText: "Iluminação aconchegante recarregável que fixa sem fios em cabeceiras, armários e corredores.",
+                accent: "#A855F7",
+                history7d: [8700, 10900, 13800, 17400, 21800, 26500, 31400],
+                forecast5d: [35100, 39000, 43100, 47500, 52100]
+            }
+        ];
+
+        // Roteiro ativo para a prévia animada
+        let activeVideoPlan = {
+            productName: trendProducts[0].name,
+            promise: trendProducts[0].promiseText,
+            duration: 10,
+            format: "9:16",
+            blocks: [],
+            caption: ""
+        };
+
+        // Estado do player HTML5 Canvas
+        let motionState = {
+            playing: true,
+            elapsed: 0,
+            lastTime: null
+        };
+
+        // =====================================================================
+        // INICIALIZAÇÃO
+        // =====================================================================
+        window.addEventListener("DOMContentLoaded", () => {
+            lucide.createIcons();
+            updateApiBadgeUI();
+            renderCategoryChips();
+            populateProductSelects();
+            updateRadarStats();
+            renderProductsList();
+            initRadarChart();
+
+            // Prepara roteiro inicial de 10s para o primeiro produto
+            const first = trendProducts[0];
+            document.getElementById("studio-title-input").value = first.name;
+            document.getElementById("studio-promise-input").value = first.promiseText;
+            activeVideoPlan = buildFallbackVideoPlan(
+                first.name,
+                first.promiseText,
+                10,
+                "9:16",
+                "Prova Visual Imediata",
+                "Enérgico e Viral"
+            );
+            renderVideoPlanUI();
+            requestAnimationFrame(renderMotionLoop);
+        });
+
+        // =====================================================================
+        // NOTIFICAÇÕES TOAST
+        // =====================================================================
+        function showToast(title, subtitle = "", variant = "info") {
+            const root = document.getElementById("toast-root");
+            const el = document.createElement("div");
+
+            const borderMap = {
+                info: "border-cyanNeon/40",
+                success: "border-emeraldTrend/45",
+                warn: "border-violetPulse/45"
+            };
+            const iconMap = {
+                info: "sparkles",
+                success: "check-circle-2",
+                warn: "info"
+            };
+            const colorMap = {
+                info: "text-cyanNeon",
+                success: "text-emeraldTrend",
+                warn: "text-violetPulse"
+            };
+
+            el.className = `pointer-events-auto glass-surface border ${borderMap[variant] || borderMap.info} rounded-xl p-3.5 shadow-xl flex items-start gap-3 transition-all duration-300 opacity-0 translate-y-2`;
+            el.innerHTML = `
+                <i data-lucide="${iconMap[variant] || 'sparkles'}" class="w-4 h-4 ${colorMap[variant] || 'text-cyanNeon'} shrink-0 mt-0.5"></i>
+                <div class="min-w-0 flex-1">
+                    <p class="text-xs font-bold text-white">${escapeHtml(title)}</p>
+                    ${subtitle ? `<p class="text-[11px] text-gray-300 mt-0.5 leading-snug">${escapeHtml(subtitle)}</p>` : ""}
+                </div>
+            `;
+            root.appendChild(el);
+            lucide.createIcons();
+
+            requestAnimationFrame(() => {
+                el.classList.remove("opacity-0", "translate-y-2");
+            });
+
+            setTimeout(() => {
+                el.classList.add("opacity-0", "translate-y-2");
+                setTimeout(() => el.remove(), 300);
+            }, 3600);
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;");
+        }
+
+        // =====================================================================
+        // GERENCIAMENTO DA CHAVE GEMINI API (LOCALSTORAGE + MODAL)
+        // =====================================================================
+        function getStoredApiKey() {
+            try {
+                return (localStorage.getItem(STORAGE_KEY_API) || "").trim();
+            } catch (_) {
+                return "";
+            }
+        }
+
+        function updateApiBadgeUI() {
+            const key = getStoredApiKey();
+            const badge = document.getElementById("api-badge-label");
+            const hint = document.getElementById("api-status-hint");
+            if (key) {
+                badge.textContent = "IA Conectada";
+                badge.className = "hidden sm:inline text-emeraldTrend font-bold";
+                if (hint) hint.textContent = "Chave ativa salva neste navegador.";
+            } else {
+                badge.textContent = "IA Demo";
+                badge.className = "hidden sm:inline text-cyanNeon font-bold";
+                if (hint) hint.textContent = "Nenhuma chave salva — usando fallback inteligente de demonstração.";
+            }
+        }
+
+        function openApiModal() {
+            const modal = document.getElementById("api-modal");
+            const input = document.getElementById("gemini-api-input");
+            input.value = getStoredApiKey();
+            updateApiBadgeUI();
+            modal.classList.remove("hidden");
+            modal.classList.add("flex");
+            lucide.createIcons();
+        }
+
+        function closeApiModal() {
+            const modal = document.getElementById("api-modal");
+            modal.classList.add("hidden");
+            modal.classList.remove("flex");
+        }
+
+        function toggleKeyVisibility() {
+            const input = document.getElementById("gemini-api-input");
+            const icon = document.getElementById("eye-icon");
+            const isPass = input.type === "password";
+            input.type = isPass ? "text" : "password";
+            icon.setAttribute("data-lucide", isPass ? "eye-off" : "eye");
+            lucide.createIcons();
+        }
+
+        function saveGeminiApiKey() {
+            const val = document.getElementById("gemini-api-input").value.trim();
+            try {
+                if (val) {
+                    localStorage.setItem(STORAGE_KEY_API, val);
+                    showToast("Chave da Gemini API salva", "As próximas atualizações usarão sua chave configurada.", "success");
+                } else {
+                    localStorage.removeItem(STORAGE_KEY_API);
+                    showToast("Modo Demonstração ativo", "Usando geração inteligente local/fallback.", "info");
+                }
+            } catch (_) {
+                showToast("Aviso de armazenamento", "Não foi possível acessar o localStorage.", "warn");
+            }
+            updateApiBadgeUI();
+            closeApiModal();
+        }
+
+        function clearGeminiApiKey() {
+            try {
+                localStorage.removeItem(STORAGE_KEY_API);
+            } catch (_) {}
+            document.getElementById("gemini-api-input").value = "";
+            updateApiBadgeUI();
+            closeApiModal();
+            showToast("Modo Demonstração ativado", "Chave removida; fallback inteligente ativo.", "info");
+        }
+
+        // =====================================================================
+        // NAVEGAÇÃO ENTRE ABAS (DESKTOP + MOBILE)
+        // =====================================================================
+        function switchTab(tab) {
+            const radarSec = document.getElementById("view-radar");
+            const studioSec = document.getElementById("view-studio");
+
+            const activeClasses = "bg-gradient-to-r from-violetPulse to-indigo-600 text-white shadow";
+            const inactiveClasses = "text-gray-400 hover:text-white";
+
+            if (tab === "radar") {
+                radarSec.classList.remove("hidden");
+                studioSec.classList.add("hidden");
+
+                document.getElementById("desk-tab-radar").className = `flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${activeClasses}`;
+                document.getElementById("desk-tab-studio").className = `flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${inactiveClasses}`;
+
+                document.getElementById("mob-tab-radar").className = `flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${activeClasses}`;
+                document.getElementById("mob-tab-studio").className = `flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${inactiveClasses}`;
+            } else {
+                radarSec.classList.add("hidden");
+                studioSec.classList.remove("hidden");
+
+                document.getElementById("desk-tab-studio").className = `flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${activeClasses}`;
+                document.getElementById("desk-tab-radar").className = `flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all ${inactiveClasses}`;
+
+                document.getElementById("mob-tab-studio").className = `flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${activeClasses}`;
+                document.getElementById("mob-tab-radar").className = `flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-bold transition-all ${inactiveClasses}`;
+
+                resizeMotionCanvas();
+            }
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+
+        // =====================================================================
+        // ABA 1: RADAR DIÁRIO DE TENDÊNCIAS & PROMESSAS
+        // =====================================================================
+        function renderCategoryChips() {
+            const wrap = document.getElementById("category-chips");
+            wrap.innerHTML = CATEGORIES.map(cat => {
+                const selected = cat === activeCategory;
+                return `
+                    <button type="button" onclick="selectCategory('${escapeHtml(cat)}')"
+                        class="px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all active:scale-95 ${
+                            selected
+                                ? "bg-gradient-to-r from-violetPulse to-cyanNeon text-white shadow"
+                                : "bg-gray-950/80 text-gray-400 hover:text-white border border-white/10"
+                        }">
+                        ${escapeHtml(cat)}
+                    </button>
+                `;
+            }).join("");
+        }
+
+        function selectCategory(cat) {
+            activeCategory = cat;
+            renderCategoryChips();
+            renderProductsList();
+        }
+
+        function resetFilters() {
+            activeCategory = "Todos";
+            document.getElementById("search-input").value = "";
+            document.getElementById("sort-select").value = "searches";
+            renderCategoryChips();
+            renderProductsList();
+        }
+
+        function populateProductSelects() {
+            const chartSel = document.getElementById("chart-product-select");
+            const studioSel = document.getElementById("studio-product-select");
+
+            const opts = trendProducts.map(p =>
+                `<option value="${p.id}">${escapeHtml(p.name)} (${escapeHtml(p.category)})</option>`
+            ).join("");
+
+            chartSel.innerHTML = opts;
+            studioSel.innerHTML = opts + `<option value="custom">Produto Personalizado...</option>`;
+        }
+
+        function updateRadarStats() {
+            if (!trendProducts.length) return;
+            const totalSearches = trendProducts.reduce((acc, p) => acc + p.dailySearches, 0);
+            const topJumpProduct = [...trendProducts].sort((a, b) => b.growth24h - a.growth24h)[0];
+            const bestPromiseProduct = [...trendProducts].sort((a, b) => b.promiseScore - a.promiseScore)[0];
+            const lowSatCount = trendProducts.filter(p => p.saturation === "Baixa").length;
+
+            document.getElementById("stat-daily-searches").textContent = `${(totalSearches / 1000).toFixed(1).replace(".", ",")}k`;
+            document.getElementById("stat-top-jump").textContent = `+${topJumpProduct.growth24h}%`;
+            document.getElementById("stat-top-item").textContent = topJumpProduct.name;
+            document.getElementById("stat-best-promise").textContent = `${bestPromiseProduct.promiseScore}/100`;
+            document.getElementById("stat-low-sat").textContent = `${lowSatCount} itens`;
+
+            const nowStr = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+            document.getElementById("header-sync-text").textContent = `Hoje ${nowStr} • Dados Diários`;
+        }
+
+        function getSaturationBadge(saturation) {
+            if (saturation === "Baixa") {
+                return `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-emeraldTrend/15 text-emeraldTrend border border-emeraldTrend/30">Oportunidade • Sat. Baixa</span>`;
+            }
+            if (saturation === "Alta") {
+                return `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/30">Concorrido • Sat. Alta</span>`;
+            }
+            return `<span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-cyanNeon/15 text-cyanNeon border border-cyanNeon/30">Equilibrado • Sat. Média</span>`;
+        }
+
+        function renderProductsList() {
+            const grid = document.getElementById("products-grid");
+            const emptyBox = document.getElementById("empty-products-state");
+            const query = (document.getElementById("search-input").value || "").trim().toLowerCase();
+            const sortBy = document.getElementById("sort-select").value;
+
+            let list = trendProducts.filter(item => {
+                const matchesCat = activeCategory === "Todos" || item.category === activeCategory;
+                const matchesQuery = !query ||
+                    item.name.toLowerCase().includes(query) ||
+                    item.category.toLowerCase().includes(query) ||
+                    item.promiseText.toLowerCase().includes(query);
+                return matchesCat && matchesQuery;
+            });
+
+            list.sort((a, b) => {
+                if (sortBy === "potential") return b.promiseScore - a.promiseScore;
+                if (sortBy === "margin") return b.marginPct - a.marginPct;
+                return b.dailySearches - a.dailySearches;
+            });
+
+            if (!list.length) {
+                grid.innerHTML = "";
+                emptyBox.classList.remove("hidden");
+                lucide.createIcons();
+                return;
+            }
+
+            emptyBox.classList.add("hidden");
+
+            grid.innerHTML = list.map(p => `
+                <article class="glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+                    <div class="space-y-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-white/5 text-gray-200 border border-white/10">
+                                ${escapeHtml(p.category)}
+                            </span>
+                            <span class="text-xs font-extrabold text-emeraldTrend bg-emeraldTrend/10 px-2 py-0.5 rounded-md">
+                                +${p.growth24h}% hoje
+                            </span>
+                        </div>
+
+                        <h3 class="font-display font-bold text-base text-white leading-snug">
+                            ${escapeHtml(p.name)}
+                        </h3>
+
+                        <!-- Promessa de Mais Vendido -->
+                        <div class="rounded-xl bg-gray-950/75 border border-white/10 p-3 space-y-1">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-violetPulse">Promessa de Venda</span>
+                                <span class="text-[11px] font-bold text-white">Score ${p.promiseScore}/100</span>
+                            </div>
+                            <p class="text-xs text-gray-300 leading-relaxed">
+                                ${escapeHtml(p.promiseText)}
+                            </p>
+                        </div>
+
+                        <!-- Índice de Procura, Margem e Saturação -->
+                        <div class="grid grid-cols-2 gap-2 text-xs">
+                            <div class="rounded-xl bg-white/[0.03] border border-white/5 p-2.5">
+                                <span class="text-[10px] text-gray-400 block">Procura Diária</span>
+                                <span class="font-bold text-white">${p.dailySearches.toLocaleString("pt-BR")}</span>
+                                <span class="text-[10px] text-cyanNeon ml-1">• Índice ${p.demandIndex}</span>
+                            </div>
+                            <div class="rounded-xl bg-white/[0.03] border border-white/5 p-2.5">
+                                <span class="text-[10px] text-gray-400 block">Margem Estimada</span>
+                                <span class="font-bold text-emeraldTrend">${p.marginPct}%</span>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center justify-between pt-0.5">
+                            ${getSaturationBadge(p.saturation)}
+                            <button type="button" onclick="focusProductOnChart(${p.id})" class="text-[11px] font-semibold text-cyanNeon hover:underline flex items-center gap-1">
+                                <i data-lucide="trending-up" class="w-3.5 h-3.5"></i>
+                                <span>Ver curva</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Botão Direto Criar Vídeo 10s+ -->
+                    <button type="button" onclick="createVideoFromProduct(${p.id})" class="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-violetPulse to-indigo-600 hover:from-violetPulse hover:to-cyanNeon text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all active:scale-95 shadow-md">
+                        <i data-lucide="video" class="w-4 h-4"></i>
+                        <span>Criar Vídeo 10s+</span>
+                    </button>
+                </article>
+            `).join("");
+
+            lucide.createIcons();
+        }
+
+        function focusProductOnChart(productId) {
+            const sel = document.getElementById("chart-product-select");
+            sel.value = String(productId);
+            updateTrendChart();
+            document.getElementById("radarTrendChart").scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+
+        function initRadarChart() {
+            const ctx = document.getElementById("radarTrendChart").getContext("2d");
+            const prod = trendProducts[0];
+            const labels = ["D-6", "D-5", "D-4", "D-3", "D-2", "Ontem", "Hoje", "+1d", "+2d", "+3d", "+4d", "+5d"];
+
+            const histData = [...prod.history7d, null, null, null, null, null];
+            const projData = [null, null, null, null, null, null, prod.history7d[6], ...prod.forecast5d];
+
+            radarChart = new Chart(ctx, {
+                type: "line",
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            label: "Procura Real (7 dias)",
+                            data: histData,
+                            borderColor: "#8B5CF6",
+                            backgroundColor: "rgba(139, 92, 246, 0.16)",
+                            borderWidth: 3,
+                            tension: 0.35,
+                            fill: true,
+                            pointRadius: 3.5,
+                            pointBackgroundColor: "#8B5CF6"
+                        },
+                        {
+                            label: "Projeção IA (5 dias)",
+                            data: projData,
+                            borderColor: "#06B6D4",
+                            backgroundColor: "rgba(6, 182, 212, 0.08)",
+                            borderWidth: 2.5,
+                            borderDash: [6, 5],
+                            tension: 0.35,
+                            fill: true,
+                            pointRadius: 3.5,
+                            pointBackgroundColor: "#06B6D4"
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: "index", intersect: false },
+                    plugins: {
+                        legend: {
+                            labels: { color: "#CBD5E1", font: { size: 11, family: "Inter" } }
+                        },
+                        tooltip: {
+                            backgroundColor: "#090D16",
+                            titleColor: "#FFFFFF",
+                            bodyColor: "#E2E8F0",
+                            borderColor: "rgba(139, 92, 246, 0.45)",
+                            borderWidth: 1
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { color: "rgba(255,255,255,0.05)" },
+                            ticks: { color: "#94A3B8", font: { size: 10 } }
+                        },
+                        y: {
+                            grid: { color: "rgba(255,255,255,0.05)" },
+                            ticks: {
+                                color: "#94A3B8",
+                                font: { size: 10 },
+                                callback: v => `${Math.round(v / 1000)}k`
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function updateTrendChart() {
+            if (!radarChart) return;
+            const id = Number(document.getElementById("chart-product-select").value);
+            const prod = trendProducts.find(p => p.id === id) || trendProducts[0];
+            radarChart.data.datasets[0].data = [...prod.history7d, null, null, null, null, null];
+            radarChart.data.datasets[1].data = [null, null, null, null, null, null, prod.history7d[6], ...prod.forecast5d];
+            radarChart.update();
+        }
+
+        // =====================================================================
+        // CHAMADA GEMINI API COM RETRY/BACKOFF & FALLBACK INTELIGENTE
+        // =====================================================================
+        async function requestGeminiJson(promptText, userKey) {
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(userKey)}`;
+            const payload = {
+                contents: [{ parts: [{ text: promptText }] }],
+                generationConfig: {
+                    responseMimeType: "application/json"
+                }
+            };
+
+            const backoffMs = [1000, 2000, 4000];
+            for (let i = 0; i <= backoffMs.length; i++) {
+                try {
+                    const res = await fetch(endpoint, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!res.ok) throw new Error(`Status ${res.status}`);
+                    const json = await res.json();
+                    const raw = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (!raw) throw new Error("Conteúdo vazio");
+                    return JSON.parse(raw);
+                } catch (err) {
+                    if (i === backoffMs.length) throw err;
+                    await new Promise(r => setTimeout(r, backoffMs[i]));
+                }
+            }
+        }
+
+        async function updateTrendsWithAI() {
+            const btn = document.getElementById("btn-refresh-trends");
+            const icon = document.getElementById("refresh-trends-icon");
+            btn.disabled = true;
+            icon.classList.add("animate-spin");
+
+            const apiKey = getStoredApiKey();
+            showToast(
+                "Atualizando Tendências Diárias",
+                apiKey ? "Consultando Gemini API com sua chave..." : "Executando varredura inteligente em Modo Demo...",
+                "info"
+            );
+
+            try {
+                if (!apiKey) {
+                    await new Promise(r => setTimeout(r, 700));
+                    applySmartDemoTrendRefresh();
+                    showToast("Tendências Atualizadas (Demo)", "Novos índices diários e promessas carregados.", "success");
+                    return;
+                }
+
+                const prompt = `Gere 6 produtos em alta hoje no varejo online brasileiro cobrindo estas categorias: "Casa e Decoração", "Moda e Beleza", "Infantil e Presentes", "Achadinhos", "Eletrônicos".
+Retorne APENAS um JSON válido (array de 6 objetos) com estas chaves exatas:
+- name (string, nome do produto)
+- category (string, uma das 5 categorias)
+- dailySearches (number, entre 25000 e 72000)
+- growth24h (number, entre 160 e 480)
+- demandIndex (number, entre 82 e 99)
+- promiseScore (number, entre 84 e 99)
+- marginPct (number, entre 52 e 76)
+- saturation (string, "Baixa", "Moderada" ou "Alta")
+- promiseText (string, promessa comercial clara do porquê vende bem hoje)`;
+
+                const aiItems = await requestGeminiJson(prompt, apiKey);
+                if (!Array.isArray(aiItems) || !aiItems.length) throw new Error("Formato inválido");
+
+                const palette = ["#8B5CF6", "#06B6D4", "#10B981", "#EC4899", "#F59E0B", "#38BDF8"];
+                trendProducts = aiItems.map((it, idx) => {
+                    const searches = Math.max(10000, Number(it.dailySearches) || 35000);
+                    const hist = [0.28, 0.37, 0.48, 0.6, 0.73, 0.87, 1].map(m => Math.round(searches * m));
+                    const proj = [1.12, 1.25, 1.39, 1.54, 1.7].map(m => Math.round(searches * m));
+                    const validCat = CATEGORIES.slice(1).includes(it.category) ? it.category : CATEGORIES[(idx % 5) + 1];
+                    const validSat = ["Baixa", "Moderada", "Alta"].includes(it.saturation) ? it.saturation : "Baixa";
+
+                    return {
+                        id: idx + 1,
+                        name: String(it.name || `Produto em Alta #${idx + 1}`),
+                        category: validCat,
+                        dailySearches: searches,
+                        growth24h: Math.max(50, Number(it.growth24h) || 250),
+                        demandIndex: Math.min(99, Math.max(70, Number(it.demandIndex) || 90)),
+                        promiseScore: Math.min(99, Math.max(70, Number(it.promiseScore) || 91)),
+                        marginPct: Math.min(85, Math.max(30, Number(it.marginPct) || 64)),
+                        saturation: validSat,
+                        promiseText: String(it.promiseText || "Forte tração diária e alta retenção em vídeos curtos."),
+                        accent: palette[idx % palette.length],
+                        history7d: hist,
+                        forecast5d: proj
+                    };
+                });
+
+                populateProductSelects();
+                updateRadarStats();
+                renderProductsList();
+                updateTrendChart();
+                showToast("Radar Atualizado com Gemini IA", "Novos produtos e promessas de venda carregados.", "success");
+            } catch (err) {
+                applySmartDemoTrendRefresh();
+                showToast("Fallback Inteligente Ativado", "Usamos atualização simulada realista para manter o radar funcional.", "warn");
+            } finally {
+                btn.disabled = false;
+                icon.classList.remove("animate-spin");
+            }
+        }
+
+        function applySmartDemoTrendRefresh() {
+            const extraPool = [
+                {
+                    name: "Espelho LED Tátil de Mesa Maquiagem",
+                    category: "Moda e Beleza",
+                    promiseText: "Iluminação ajustável em 3 tons elimina sombras no rosto — alta conversão em demos rápidas."
+                },
+                {
+                    name: "Kit Organizador a Vácuo para Edredons",
+                    category: "Casa e Decoração",
+                    promiseText: "Reduz até 70% do volume no guarda-roupa; visualização de compressão prende atenção."
+                },
+                {
+                    name: "Mini Impressora Térmica de Bolso Bluetooth",
+                    category: "Infantil e Presentes",
+                    promiseText: "Imprime etiquetas, desenhos e listas sem tinta — presente criativo com forte apelo viral."
+                },
+                {
+                    name: "Fita Dupla Face Nano Lavável 3M Estilo",
+                    category: "Achadinhos",
+                    promiseText: "Fixa objetos sem deixar resíduos na parede; teste de carga gera alto compartilhamento."
+                },
+                {
+                    name: "Carregador Veicular Turbo Duplo + Voltímetro",
+                    category: "Eletrônicos",
+                    promiseText: "Carregamento rápido e monitoramento de bateria em tempo real para motoristas de app."
+                }
+            ];
+
+            trendProducts = trendProducts.map((p, idx) => {
+                const candidate = extraPool[(idx + Math.floor(Math.random() * extraPool.length)) % extraPool.length];
+                const swapName = idx % 2 === 0 ? candidate.name : p.name;
+                const swapCat = idx % 2 === 0 ? candidate.category : p.category;
+                const swapPromise = idx % 2 === 0 ? candidate.promiseText : p.promiseText;
+
+                const deltaFactor = 1.06 + Math.random() * 0.18;
+                const newSearches = Math.round(p.dailySearches * deltaFactor);
+                const newGrowth = Math.min(490, p.growth24h + Math.floor(12 + Math.random() * 35));
+                const satOptions = ["Baixa", "Moderada", "Alta"];
+
+                return {
+                    ...p,
+                    name: swapName,
+                    category: swapCat,
+                    promiseText: swapPromise,
+                    dailySearches: newSearches,
+                    growth24h: newGrowth,
+                    promiseScore: Math.min(99, Math.max(85, p.promiseScore + Math.floor(Math.random() * 4) - 1)),
+                    saturation: satOptions[(idx + newGrowth) % satOptions.length],
+                    history7d: [...p.history7d.slice(1), newSearches],
+                    forecast5d: [1.1, 1.22, 1.35, 1.49, 1.64].map(m => Math.round(newSearches * m))
+                };
+            });
+
+            populateProductSelects();
+            updateRadarStats();
+            renderProductsList();
+            updateTrendChart();
+        }
+
+        // =====================================================================
+        // ABA 2: ESTÚDIO DE VÍDEO IA (10s+)
+        // =====================================================================
+        function createVideoFromProduct(productId) {
+            const prod = trendProducts.find(p => p.id === productId);
+            if (!prod) return;
+
+            selectedProductId = prod.id;
+            const sel = document.getElementById("studio-product-select");
+            if (sel) sel.value = String(prod.id);
+
+            document.getElementById("studio-title-input").value = prod.name;
+            document.getElementById("studio-promise-input").value = prod.promiseText;
+
+            switchTab("studio");
+            generateVideoPlanWithAI();
+        }
+
+        function onStudioProductChange() {
+            const val = document.getElementById("studio-product-select").value;
+            if (val === "custom") {
+                document.getElementById("studio-title-input").value = "";
+                document.getElementById("studio-promise-input").value = "";
+                document.getElementById("studio-title-input").focus();
+                return;
+            }
+            const prod = trendProducts.find(p => p.id === Number(val));
+            if (prod) {
+                selectedProductId = prod.id;
+                document.getElementById("studio-title-input").value = prod.name;
+                document.getElementById("studio-promise-input").value = prod.promiseText;
+            }
+        }
+
+        function setVideoDuration(sec) {
+            const safeDuration = Math.max(MIN_VIDEO_SECONDS, Number(sec) || MIN_VIDEO_SECONDS);
+            videoSettings.duration = safeDuration;
+
+            document.getElementById("duration-helper").textContent = `${safeDuration} segundos`;
+            document.querySelectorAll(".dur-btn").forEach(btn => {
+                const active = Number(btn.dataset.dur) === safeDuration;
+                btn.className = active
+                    ? "dur-btn py-2.5 rounded-xl text-xs font-bold border border-violetPulse bg-violetPulse/25 text-white transition-all active:scale-95"
+                    : "dur-btn py-2.5 rounded-xl text-xs font-bold border border-white/10 bg-gray-950/70 text-gray-400 hover:text-white transition-all active:scale-95";
+            });
+
+            updatePreviewAspectUI();
+        }
+
+        function setVideoFormat(fmt) {
+            videoSettings.format = fmt;
+            document.querySelectorAll(".fmt-btn").forEach(btn => {
+                const active = btn.dataset.fmt === fmt;
+                const subText = btn.querySelector("span:last-child");
+                btn.className = active
+                    ? "fmt-btn py-2.5 px-2 rounded-xl text-xs font-bold border border-cyanNeon bg-cyanNeon/20 text-white flex flex-col items-center gap-1 transition-all active:scale-95"
+                    : "fmt-btn py-2.5 px-2 rounded-xl text-xs font-bold border border-white/10 bg-gray-950/70 text-gray-400 hover:text-white flex flex-col items-center gap-1 transition-all active:scale-95";
+                if (subText) {
+                    subText.className = active ? "text-[10px] font-medium text-cyan-200" : "text-[10px] font-medium text-gray-400";
+                }
+            });
+
+            updatePreviewAspectUI();
+        }
+
+        function updatePreviewAspectUI() {
+            const frame = document.getElementById("preview-frame");
+            const pill = document.getElementById("preview-meta-pill");
+            pill.textContent = `${videoSettings.format} • ${videoSettings.duration}s`;
+
+            if (videoSettings.format === "9:16") {
+                frame.className = "w-full max-w-[260px] aspect-[9/16] rounded-xl overflow-hidden border border-white/15 shadow-2xl relative transition-all duration-300";
+            } else if (videoSettings.format === "1:1") {
+                frame.className = "w-full max-w-[320px] aspect-square rounded-xl overflow-hidden border border-white/15 shadow-2xl relative transition-all duration-300";
+            } else {
+                frame.className = "w-full max-w-[440px] aspect-video rounded-xl overflow-hidden border border-white/15 shadow-2xl relative transition-all duration-300";
+            }
+
+            activeVideoPlan.format = videoSettings.format;
+            setTimeout(resizeMotionCanvas, 60);
+        }
+
+        async function generateVideoPlanWithAI() {
+            const productName = (document.getElementById("studio-title-input").value || "").trim() || "Produto em Alta Hoje";
+            const promiseText = (document.getElementById("studio-promise-input").value || "").trim() || "Solução prática com alta procura e ótimo custo-benefício.";
+            const duration = Math.max(MIN_VIDEO_SECONDS, videoSettings.duration);
+            const format = videoSettings.format;
+            const trigger = document.getElementById("trigger-select").value;
+            const voiceTone = document.getElementById("voice-tone-select").value;
+
+            const btn = document.getElementById("btn-generate-script");
+            const icon = document.getElementById("gen-script-icon");
+            btn.disabled = true;
+            icon.classList.add("animate-spin");
+
+            const apiKey = getStoredApiKey();
+
+            try {
+                if (!apiKey) {
+                    await new Promise(r => setTimeout(r, 550));
+                    activeVideoPlan = buildFallbackVideoPlan(productName, promiseText, duration, format, trigger, voiceTone);
+                    renderVideoPlanUI();
+                    restartPreview();
+                    showToast("Roteiro & Prévia Prontos", `Vídeo animado de ${duration}s gerado em Modo Demo.`, "success");
+                    return;
+                }
+
+                const prompt = `Crie um roteiro de vídeo curto promocional de EXATAMENTE ${duration} segundos para e-commerce/redes sociais.
+Produto: "${productName}"
+Promessa principal: "${promiseText}"
+Formato: "${format}"
+Gatilho de compra: "${trigger}"
+Tom da narração: "${voiceTone}"
+
+Divida em 3 ou 4 blocos contínuos de tempo que cubram exatamente de 0 até ${duration} segundos.
+Retorne APENAS um JSON válido com:
+{
+  "blocks": [
+    {
+      "startSec": 0,
+      "endSec": 3,
+      "stage": "Gancho",
+      "screenHook": "TEXTO CURTO NA TELA",
+      "screenOffer": "Destaque curto da promessa ou CTA",
+      "narration": "Fala da narração para o bloco",
+      "visualPrompt": "Prompt visual detalhado para câmera/IA de vídeo"
+    }
+  ],
+  "caption": "Legenda pronta com CTA e 5 hashtags relevantes"
+}`;
+
+                const data = await requestGeminiJson(prompt, apiKey);
+                if (!data || !Array.isArray(data.blocks) || !data.blocks.length) {
+                    throw new Error("Roteiro inválido");
+                }
+
+                const colors = [
+                    ["#1E1B4B", "#7E22CE"],
+                    ["#0F172A", "#0E7490"],
+                    ["#1F1235", "#9D174D"],
+                    ["#064E3B", "#1E1B4B"]
+                ];
+
+                const count = data.blocks.length;
+                const normalized = data.blocks.map((b, idx) => {
+                    const startSec = idx === 0 ? 0 : Math.round((idx / count) * duration);
+                    const endSec = idx === count - 1 ? duration : Math.round(((idx + 1) / count) * duration);
+                    const cPair = colors[idx % colors.length];
+                    return {
+                        startSec,
+                        endSec,
+                        stage: String(b.stage || `Bloco ${idx + 1}`),
+                        screenHook: String(b.screenHook || productName).toUpperCase(),
+                        screenOffer: String(b.screenOffer || promiseText),
+                        narration: String(b.narration || ""),
+                        visualPrompt: String(b.visualPrompt || ""),
+                        bgStart: cPair[0],
+                        bgEnd: cPair[1]
+                    };
+                });
+
+                activeVideoPlan = {
+                    productName,
+                    promise: promiseText,
+                    duration,
+                    format,
+                    blocks: normalized,
+                    caption: String(data.caption || `${productName} — ${promiseText} #achadinhos #ofertas #viral`)
+                };
+
+                renderVideoPlanUI();
+                restartPreview();
+                showToast("Roteiro Gerado com Gemini IA", `Prévia de ${duration}s sincronizada com ${normalized.length} blocos.`, "success");
+            } catch (_) {
+                activeVideoPlan = buildFallbackVideoPlan(productName, promiseText, duration, format, trigger, voiceTone);
+                renderVideoPlanUI();
+                restartPreview();
+                showToast("Fallback Inteligente Ativado", `Roteiro de ${duration}s criado com sucesso.`, "warn");
+            } finally {
+                btn.disabled = false;
+                icon.classList.remove("animate-spin");
+            }
+        }
+
+        function buildFallbackVideoPlan(productName, promiseText, duration, format, trigger, voiceTone) {
+            const safeDur = Math.max(MIN_VIDEO_SECONDS, duration);
+            const b1End = Math.max(3, Math.round(safeDur * 0.28));
+            const b2End = Math.max(b1End + 2, Math.round(safeDur * 0.68));
+
+            const blocks = [
+                {
+                    startSec: 0,
+                    endSec: b1End,
+                    stage: "Gancho",
+                    screenHook: "OLHA O QUE ESTÁ BOMBANDO HOJE!",
+                    screenOffer: productName,
+                    narration: `Se você quer resolver isso rápido, veja o que o ${productName} faz em poucos segundos (${voiceTone.toLowerCase()}).`,
+                    visualPrompt: `Close-up dinâmico de ${productName} com luz violeta e ciano, movimento rápido de câmera e foco nítido no produto (${format}).`,
+                    bgStart: "#1E1B4B",
+                    bgEnd: "#6D28D9"
+                },
+                {
+                    startSec: b1End,
+                    endSec: b2End,
+                    stage: "Promessa & Prova",
+                    screenHook: promiseText.slice(0, 44).toUpperCase(),
+                    screenOffer: `Gatilho: ${trigger}`,
+                    narration: `${promiseText}. Ideal para quem busca resultado visível sem complicação no dia a dia.`,
+                    visualPrompt: `Demonstração prática do ${productName} em uso real, destacando a promessa principal com cortes limpos e iluminação limpa (${format}).`,
+                    bgStart: "#0F172A",
+                    bgEnd: "#0891B2"
+                },
+                {
+                    startSec: b2End,
+                    endSec: safeDur,
+                    stage: "Oferta & CTA",
+                    screenHook: "APROVEITE HOJE ANTES QUE ACABE!",
+                    screenOffer: "Toque no link e garanta o seu",
+                    narration: `Aproveite enquanto o lote está disponível: clique agora e garanta o seu ${productName} com condições especiais.`,
+                    visualPrompt: `Plano final valorizando o produto com selo de oportunidade, destaque visual no botão de ação e transição suave (${format}).`,
+                    bgStart: "#064E3B",
+                    bgEnd: "#312E81"
+                }
+            ];
+
+            return {
+                productName,
+                promise: promiseText,
+                duration: safeDur,
+                format,
+                blocks,
+                caption: `✨ ${productName}: ${promiseText} 🔥 Garanta o seu hoje! #achadinhos #tendencias #promocao #comprasonline #viral`
+            };
+        }
+
+        function renderVideoPlanUI() {
+            document.getElementById("preview-meta-pill").textContent = `${activeVideoPlan.format} • ${activeVideoPlan.duration}s`;
+
+            const container = document.getElementById("blocks-container");
+            container.innerHTML = activeVideoPlan.blocks.map((b, idx) => `
+                <div class="rounded-xl bg-gray-950/85 border border-white/10 p-3.5 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-xs font-bold text-white flex items-center gap-2">
+                            <span class="w-5 h-5 rounded-md bg-violetPulse/25 text-violet-200 flex items-center justify-center text-[11px]">${idx + 1}</span>
+                            ${escapeHtml(b.stage)}
+                        </span>
+                        <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-cyanNeon/15 text-cyanNeon">
+                            ${String(b.startSec).padStart(2, "0")}s – ${String(b.endSec).padStart(2, "0")}s
+                        </span>
+                    </div>
+                    <p class="text-xs text-gray-200 leading-relaxed">
+                        <strong class="text-violet-300">Narração:</strong> ${escapeHtml(b.narration)}
+                    </p>
+                    <p class="text-[11px] text-gray-300 bg-white/[0.03] border border-white/5 rounded-lg p-2.5 leading-relaxed">
+                        <strong class="text-emeraldTrend">Prompt Visual:</strong> ${escapeHtml(b.visualPrompt)}
+                    </p>
+                </div>
+            `).join("");
+
+            document.getElementById("caption-output").textContent = activeVideoPlan.caption;
+            lucide.createIcons();
+        }
+
+        function composeFullScriptText() {
+            const lines = [
+                `TRENDPULSE STUDIO — ROTEIRO & PROMPTS (${activeVideoPlan.duration}s | ${activeVideoPlan.format})`,
+                `Produto: ${activeVideoPlan.productName}`,
+                `Promessa: ${activeVideoPlan.promise}`,
+                "------------------------------------------------------------"
+            ];
+
+            activeVideoPlan.blocks.forEach((b, i) => {
+                lines.push(`Bloco ${i + 1} [${b.startSec}s–${b.endSec}s] (${b.stage})`);
+                lines.push(`Texto na tela: ${b.screenHook} | ${b.screenOffer}`);
+                lines.push(`Narração: ${b.narration}`);
+                lines.push(`Prompt Visual: ${b.visualPrompt}`);
+                lines.push("");
+            });
+
+            lines.push("------------------------------------------------------------");
+            lines.push(`Legenda & Hashtags:\n${activeVideoPlan.caption}`);
+            return lines.join("\n");
+        }
+
+        function copyAllScriptAndPrompts() {
+            const fullText = composeFullScriptText();
+            const ta = document.createElement("textarea");
+            ta.value = fullText;
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand("copy");
+                showToast("Roteiro e Prompts Copiados", "Conteúdo pronto para colar onde você precisar.", "success");
+            } catch (_) {
+                showToast("Falha ao copiar", "Selecione e copie o texto manualmente.", "warn");
+            } finally {
+                document.body.removeChild(ta);
+            }
+        }
+
+        function downloadScriptAndPrompts() {
+            const fullText = composeFullScriptText();
+            const blob = new Blob([fullText], { type: "text/plain;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            const slug = activeVideoPlan.productName.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 32) || "video-ia";
+            link.href = url;
+            link.download = `roteiro-${slug}-${activeVideoPlan.duration}s.txt`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+            showToast("Arquivo .TXT Baixado", "Roteiro e prompts salvos no dispositivo.", "success");
+        }
+
+        // =====================================================================
+        // MOTOR DE PRÉVIA ANIMADA INTERATIVA (HTML5 CANVAS)
+        // =====================================================================
+        function resizeMotionCanvas() {
+            const canvas = document.getElementById("motionCanvas");
+            const frame = document.getElementById("preview-frame");
+            if (!canvas || !frame) return;
+
+            const rect = frame.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.max(180, Math.round(rect.width * dpr));
+            canvas.height = Math.max(180, Math.round(rect.height * dpr));
+        }
+
+        window.addEventListener("resize", resizeMotionCanvas);
+
+        function togglePlay() {
+            motionState.playing = !motionState.playing;
+            motionState.lastTime = null;
+            const icon = document.getElementById("play-icon");
+            if (icon) {
+                icon.setAttribute("data-lucide", motionState.playing ? "pause" : "play");
+                lucide.createIcons();
+            }
+        }
+
+        function restartPreview() {
+            motionState.elapsed = 0;
+            motionState.playing = true;
+            motionState.lastTime = null;
+            const icon = document.getElementById("play-icon");
+            if (icon) {
+                icon.setAttribute("data-lucide", "pause");
+                lucide.createIcons();
+            }
+        }
+
+        function scrubVideo(event) {
+            const track = document.getElementById("scrubber-track");
+            const rect = track.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+            motionState.elapsed = ratio * Math.max(MIN_VIDEO_SECONDS, activeVideoPlan.duration);
+        }
+
+        function drawWrappedLines(ctx, text, centerX, centerY, maxWidth, lineHeight) {
+            const words = String(text || "").split(/\s+/).filter(Boolean);
+            const lines = [];
+            let current = "";
+
+            for (const w of words) {
+                const candidate = current ? `${current} ${w}` : w;
+                if (ctx.measureText(candidate).width <= maxWidth) {
+                    current = candidate;
+                } else {
+                    if (current) lines.push(current);
+                    current = w;
+                }
+            }
+            if (current) lines.push(current);
+
+            const totalH = lines.length * lineHeight;
+            const firstY = centerY - totalH / 2 + lineHeight / 2;
+            lines.forEach((line, i) => {
+                ctx.fillText(line, centerX, firstY + i * lineHeight);
+            });
+        }
+
+        function renderMotionLoop(now) {
+            if (!motionState.lastTime) motionState.lastTime = now;
+            const dt = (now - motionState.lastTime) / 1000;
+            motionState.lastTime = now;
+
+            const totalDur = Math.max(MIN_VIDEO_SECONDS, activeVideoPlan.duration || MIN_VIDEO_SECONDS);
+
+            if (motionState.playing) {
+                motionState.elapsed += dt;
+                if (motionState.elapsed >= totalDur) {
+                    motionState.elapsed = 0;
+                }
+            }
+
+            // Atualiza barra de progresso e cronômetro
+            const pct = Math.min(100, (motionState.elapsed / totalDur) * 100);
+            const fill = document.getElementById("scrubber-fill");
+            const readout = document.getElementById("time-readout");
+            if (fill) fill.style.width = `${pct}%`;
+            if (readout) {
+                const curS = Math.min(totalDur, Math.floor(motionState.elapsed));
+                readout.textContent = `00:${String(curS).padStart(2, "0")} / 00:${String(totalDur).padStart(2, "0")}`;
+            }
+
+            // Identifica bloco atual
+            const blocks = activeVideoPlan.blocks.length ? activeVideoPlan.blocks : [{
+                startSec: 0,
+                endSec: totalDur,
+                stage: "Cena 1",
+                screenHook: activeVideoPlan.productName.toUpperCase(),
+                screenOffer: activeVideoPlan.promise,
+                bgStart: "#1E1B4B",
+                bgEnd: "#0E7490"
+            }];
+
+            let activeIdx = 0;
+            for (let i = 0; i < blocks.length; i++) {
+                if (motionState.elapsed >= blocks[i].startSec && motionState.elapsed <= blocks[i].endSec) {
+                    activeIdx = i;
+                    break;
+                }
+            }
+            const curBlock = blocks[activeIdx];
+            const badge = document.getElementById("active-scene-badge");
+            if (badge) badge.textContent = `Bloco ${activeIdx + 1}: ${curBlock.stage}`;
+
+            // Renderiza quadro no Canvas
+            const canvas = document.getElementById("motionCanvas");
+            if (canvas && canvas.width > 0 && canvas.height > 0) {
+                const ctx = canvas.getContext("2d");
+                const w = canvas.width;
+                const h = canvas.height;
+                const blockDur = Math.max(0.4, curBlock.endSec - curBlock.startSec);
+                const localT = Math.max(0, motionState.elapsed - curBlock.startSec);
+                const blockProg = Math.min(1, localT / blockDur);
+
+                // Gradiente animado por bloco
+                const grad = ctx.createLinearGradient(0, 0, w, h);
+                grad.addColorStop(0, curBlock.bgStart || "#1E1B4B");
+                grad.addColorStop(1, curBlock.bgEnd || "#0E7490");
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, w, h);
+
+                // Elementos luminosos em movimento
+                const wave = Math.sin(motionState.elapsed * 3.2) * (Math.min(w, h) * 0.04);
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(w * 0.5, h * 0.34, Math.min(w, h) * 0.25 + wave, 0, Math.PI * 2);
+                ctx.fillStyle = "rgba(139, 92, 246, 0.20)";
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(w * 0.5, h * 0.34, Math.min(w, h) * 0.15 - wave * 0.5, 0, Math.PI * 2);
+                ctx.strokeStyle = "rgba(6, 182, 212, 0.55)";
+                ctx.lineWidth = Math.max(2, w * 0.007);
+                ctx.stroke();
+                ctx.restore();
+
+                // Barras de progresso segmentadas no topo
+                const pad = Math.max(10, w * 0.04);
+                const gap = 5;
+                const segW = (w - pad * 2 - gap * (blocks.length - 1)) / blocks.length;
+                for (let s = 0; s < blocks.length; s++) {
+                    const sx = pad + s * (segW + gap);
+                    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+                    ctx.fillRect(sx, pad * 0.75, segW, 4);
+
+                    let pRatio = 0;
+                    if (s < activeIdx) pRatio = 1;
+                    else if (s === activeIdx) pRatio = blockProg;
+                    ctx.fillStyle = "#FFFFFF";
+                    ctx.fillRect(sx, pad * 0.75, segW * pRatio, 4);
+                }
+
+                // Cartão do Produto com transição suave
+                const slideIn = Math.min(1, localT * 3.5);
+                const floatOffset = Math.sin(motionState.elapsed * 3.8) * (h * 0.012);
+                const boxW = w * 0.8;
+                const boxH = h * 0.22;
+                const boxX = (w - boxW) / 2;
+                const boxY = h * 0.22 + floatOffset + (1 - slideIn) * 14;
+
+                ctx.save();
+                ctx.globalAlpha = slideIn;
+                ctx.fillStyle = "rgba(9, 13, 22, 0.72)";
+                ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.roundRect(boxX, boxY, boxW, boxH, 14);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = "#06B6D4";
+                ctx.font = `700 ${Math.max(10, Math.round(w * 0.03))}px Inter, sans-serif`;
+                ctx.textAlign = "center";
+                ctx.fillText(`BLOCO ${activeIdx + 1}/${blocks.length} • ${curBlock.stage.toUpperCase()}`, w / 2, boxY + boxH * 0.28);
+
+                ctx.fillStyle = "#FFFFFF";
+                ctx.font = `800 ${Math.max(12, Math.round(w * 0.04))}px "Plus Jakarta Sans", sans-serif`;
+                drawWrappedLines(ctx, activeVideoPlan.productName, w / 2, boxY + boxH * 0.64, boxW * 0.88, Math.round(w * 0.048));
+                ctx.restore();
+
+                // Texto de Gancho / Oferta na Tela
+                const pillW = w * 0.86;
+                const pillH = h * 0.15;
+                const pillX = (w - pillW) / 2;
+                const pillY = h * 0.52;
+
+                ctx.save();
+                ctx.fillStyle = activeIdx === blocks.length - 1 ? "#10B981" : "#8B5CF6";
+                ctx.beginPath();
+                ctx.roundRect(pillX, pillY, pillW, pillH, 12);
+                ctx.fill();
+
+                ctx.fillStyle = "#FFFFFF";
+                ctx.font = `800 ${Math.max(12, Math.round(w * 0.042))}px "Plus Jakarta Sans", sans-serif`;
+                ctx.textAlign = "center";
+                drawWrappedLines(ctx, curBlock.screenHook, w / 2, pillY + pillH / 2, pillW * 0.9, Math.round(w * 0.05));
+                ctx.restore();
+
+                // Subtexto / Chamada Complementar
+                ctx.save();
+                ctx.fillStyle = "rgba(248, 250, 252, 0.92)";
+                ctx.font = `600 ${Math.max(10, Math.round(w * 0.033))}px Inter, sans-serif`;
+                ctx.textAlign = "center";
+                drawWrappedLines(ctx, curBlock.screenOffer, w / 2, h * 0.74, w * 0.84, Math.round(w * 0.042));
+                ctx.restore();
+
+                // Selo CTA na Base do Quadro
+                const ctaScale = 1 + Math.sin(motionState.elapsed * 5.5) * 0.03;
+                ctx.save();
+                ctx.translate(w / 2, h * 0.87);
+                ctx.scale(ctaScale, ctaScale);
+                ctx.fillStyle = "#FFFFFF";
+                ctx.beginPath();
+                ctx.roundRect(-w * 0.34, -h * 0.036, w * 0.68, h * 0.072, 999);
+                ctx.fill();
+
+                ctx.fillStyle = "#090D16";
+                ctx.font = `800 ${Math.max(10, Math.round(w * 0.032))}px Inter, sans-serif`;
+                ctx.textAlign = "center";
+                ctx.fillText("VER OFERTA AGORA", 0, Math.round(w * 0.01));
+                ctx.restore();
+            }
+
+            requestAnimationFrame(renderMotionLoop);
+        }
+    </script>
+</body>
+</html>
